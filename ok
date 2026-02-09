@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>build.forest — Fintech Operations Framework</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:'Inter',sans-serif;background:#08080d;color:#c8d0dc;overflow-x:hidden;font-size:13px;line-height:1.5}
+code,.mono{font-family:'JetBrains Mono',monospace}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:#08080d}
+::-webkit-scrollbar-thumb{background:#1a5c1a;border-radius:2px}
+
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes orbit-pulse{0%,100%{opacity:.15}50%{opacity:.3}}
+
+.container{max-width:1200px;margin:0 auto;padding:0 24px}
+
+/* Micro badge */
+.tag{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:4px;font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.tag-green{background:rgba(34,139,34,.1);color:#32cd32;border:1px solid rgba(34,139,34,.18)}
+.tag-amber{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.18)}
+
+/* Vendor chip */
+.vchip{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:600;color:#8892a4;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.05);transition:all .15s;cursor:default;white-space:nowrap}
+.vchip:hover{background:rgba(255,255,255,.06);color:#c8d0dc;border-color:rgba(255,255,255,.1)}
+.vchip .vdot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+
+/* Compact card */
+.ccard{background:rgba(12,12,18,.7);border:1px solid rgba(255,255,255,.04);border-radius:10px;transition:all .25s}
+.ccard:hover{border-color:rgba(255,255,255,.08)}
+
+/* Workflow mini */
+.wf-mini{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:6px;font-size:11px;color:#8892a4;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.03);cursor:pointer;transition:all .15s}
+.wf-mini:hover{background:rgba(255,255,255,.04);color:#c8d0dc;border-color:rgba(255,255,255,.07)}
+.wf-mini.expanded{background:rgba(255,255,255,.04);border-color:var(--accent,rgba(255,255,255,.1))}
+.wf-num-s{width:16px;height:16px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;flex-shrink:0}
+
+/* Section */
+.sect{padding:60px 0}
+.divider{height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.04),transparent)}
+
+/* Nav */
+.nav{position:fixed;top:0;left:0;right:0;z-index:100;padding:10px 0;backdrop-filter:blur(12px);background:rgba(8,8,13,.9);border-bottom:1px solid rgba(255,255,255,.03)}
+
+/* Hub-spoke specific */
+.hub-container{position:relative;width:720px;height:720px;flex-shrink:0}
+.hub-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10}
+.spoke-node{position:absolute;transform:translate(-50%,-50%);z-index:5;cursor:pointer;transition:all .25s}
+.spoke-node:hover{transform:translate(-50%,-50%) scale(1.05)}
+.spoke-node.active{transform:translate(-50%,-50%) scale(1.08)}
+.vendor-sat{position:absolute;transform:translate(-50%,-50%);z-index:3;white-space:nowrap;transition:all .3s;pointer-events:none}
+
+/* SVG lines */
+.spoke-svg{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.spoke-line{stroke-width:1;fill:none;opacity:.12;transition:opacity .3s}
+.spoke-line.active{opacity:.5;stroke-width:1.5}
+
+/* Forest role mini */
+.forest-role{padding:10px 12px;border-radius:8px;background:rgba(34,139,34,.04);border:1px solid rgba(34,139,34,.12);font-size:11px;color:#7faa7f;line-height:1.5}
+
+/* Domain detail panel */
+.detail-panel{background:rgba(12,12,18,.9);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:20px;backdrop-filter:blur(8px)}
+
+/* Deep-dive sections */
+.deep-dive{padding:48px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+.deep-dive:last-child{border-bottom:none}
+
+@media(max-width:1100px){
+  .fw-layout{flex-direction:column!important}
+  .fw-left{max-width:100%!important;min-width:0!important}
+  .hub-container{width:100%!important;height:auto!important;min-height:500px}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const{useState,useEffect,useRef,useMemo}=React;
+
+// ─── DOMAIN DATA ───
+const DOMAINS=[
+  {
+    id:'kyc',icon:'🛡',name:'KYC / KYB',short:'Identity & Onboarding',accent:'#228b22',
+    metrics:{main:'4,500+/wk',sub:'100% compliance'},
+    vendors:[
+      {n:'Sumsub',c:'#3b82f6'},{n:'Onfido',c:'#6366f1'},{n:'Jumio',c:'#8b5cf6'},{n:'Veriff',c:'#06b6d4'},{n:'Persona',c:'#10b981'}
+    ],
+    workflow:[
+      {s:'Application intake',v:null,f:'Smart Action trigger'},
+      {s:'Document verification',v:['Sumsub','Onfido','Jumio'],f:'External API call'},
+      {s:'Identity check + liveness',v:['Veriff','Persona'],f:'Binary decision gate'},
+      {s:'Beneficial ownership (UBO)',v:['ComplyAdvantage','LexisNexis'],f:'Data enrichment'},
+      {s:'Sanctions & PEP screening',v:['ComplyAdvantage','Chainalysis'],f:'Automated screening'},
+      {s:'Risk scoring',v:null,f:'AI scoring engine'},
+      {s:'Approve / Escalate',v:null,f:'Approval workflow'},
+    ],
+    forestRole:'Orchestrates the full onboarding flow: triggers vendor APIs, routes through binary decision paths, enforces multi-market rule sets, maintains immutable audit trail.',
+  },
+  {
+    id:'aml',icon:'👁',name:'AML Monitoring',short:'Transaction Surveillance',accent:'#6366f1',
+    metrics:{main:'Real-time',sub:'-60% SAR filing time'},
+    vendors:[
+      {n:'ComplyAdvantage',c:'#6366f1'},{n:'LexisNexis',c:'#3b82f6'},{n:'NICE Actimize',c:'#8b5cf6'},{n:'Chainalysis',c:'#06b6d4'},{n:'Quantexa',c:'#10b981'}
+    ],
+    workflow:[
+      {s:'Transaction ingestion',v:null,f:'Data connector'},
+      {s:'Rule-based screening',v:['NICE Actimize','Fenergo'],f:'Configurable rules'},
+      {s:'ML anomaly detection',v:['ComplyAdvantage','Featurespace'],f:'AI integration'},
+      {s:'Alert triage & priority',v:null,f:'Smart routing'},
+      {s:'Investigation workspace',v:null,f:'360° customer view'},
+      {s:'SAR / clearance decision',v:null,f:'Decision workflow'},
+      {s:'Regulatory reporting',v:null,f:'Export & audit'},
+    ],
+    forestRole:'Surfaces alerts in unified workspace, provides investigation tools with full context, generates audit-ready reports for regulators.',
+  },
+  {
+    id:'fraud',icon:'⚠',name:'Fraud Ops',short:'Detection & Response',accent:'#ef4444',
+    metrics:{main:'99.2%',sub:'< 15 min investigation'},
+    vendors:[
+      {n:'Sift',c:'#ef4444'},{n:'Sardine',c:'#f59e0b'},{n:'Unit21',c:'#3b82f6'},{n:'Featurespace',c:'#8b5cf6'},{n:'Feedzai',c:'#6366f1'}
+    ],
+    workflow:[
+      {s:'Anomaly flagged',v:['Sardine','Sift'],f:'Alert trigger'},
+      {s:'Auto-block (high confidence)',v:['Feedzai','Unit21'],f:'Smart Action'},
+      {s:'Analyst assignment',v:null,f:'Case routing'},
+      {s:'Context enrichment',v:null,f:'360° view'},
+      {s:'Customer verification',v:null,f:'Comms trigger'},
+      {s:'Resolution + unblock',v:null,f:'Decision workflow'},
+      {s:'ML feedback loop',v:null,f:'Data pipeline'},
+    ],
+    forestRole:'Investigation workspace where fraud analysts see full customer context and take actions (block, unblock, escalate) without switching tools.',
+  },
+  {
+    id:'lifecycle',icon:'👤',name:'Account Lifecycle',short:'Activation to Closure',accent:'#0ea5e9',
+    metrics:{main:'2,000+/day',sub:'Instant plan changes'},
+    vendors:[
+      {n:'Alloy',c:'#0ea5e9'},{n:'Intercom',c:'#3b82f6'},{n:'Stripe',c:'#6366f1'},{n:'Front',c:'#8b5cf6'}
+    ],
+    workflow:[
+      {s:'Account activated',v:null,f:'Status management'},
+      {s:'Ongoing monitoring (pKYC)',v:['Alloy','ComplyAdvantage'],f:'Perpetual KYC'},
+      {s:'Event triggered',v:null,f:'Event handler'},
+      {s:'Authorization check',v:null,f:'RBAC enforcement'},
+      {s:'Action execution',v:['Stripe'],f:'Smart Action'},
+      {s:'Customer notification',v:['Intercom','Front'],f:'Notification trigger'},
+      {s:'Audit log',v:null,f:'Immutable trail'},
+    ],
+    forestRole:'Control center for account operations. Every status change, plan modification, and customer action flows through permission-controlled workflows.',
+  },
+  {
+    id:'support',icon:'⚡',name:'Support Ops',short:'Customer Experience',accent:'#f59e0b',
+    metrics:{main:'0 context switches',sub:'+22% CSAT'},
+    vendors:[
+      {n:'Intercom',c:'#3b82f6'},{n:'Zendesk',c:'#10b981'},{n:'Front',c:'#6366f1'},{n:'Freshworks',c:'#f59e0b'}
+    ],
+    workflow:[
+      {s:'Ticket received (multi-channel)',v:['Zendesk','Intercom'],f:'Unified inbox'},
+      {s:'AI triage + auto-resolve',v:['Intercom Fin','Zendesk AI'],f:'AI agent'},
+      {s:'Customer identified',v:null,f:'Record lookup'},
+      {s:'Full context loaded',v:null,f:'360° view'},
+      {s:'In-place action (refund, change)',v:null,f:'Smart Actions'},
+      {s:'Resolution + CSAT',v:null,f:'Satisfaction trigger'},
+    ],
+    forestRole:'Embeds in support tools via Assist (Chrome extension) or standalone. Agents get full customer context + action capabilities without switching platforms.',
+  },
+  {
+    id:'reporting',icon:'📋',name:'Regulatory Reporting',short:'Compliance & Audit',accent:'#8b5cf6',
+    metrics:{main:'-80% audit prep',sub:'8+ country frameworks'},
+    vendors:[
+      {n:'Drata',c:'#8b5cf6'},{n:'Themis',c:'#6366f1'},{n:'Fenergo',c:'#3b82f6'},{n:'Ncontracts',c:'#0ea5e9'}
+    ],
+    workflow:[
+      {s:'Automated data collection',v:null,f:'Data connectors'},
+      {s:'Compliance mapping per jurisdiction',v:['Drata','Themis'],f:'Rule engine'},
+      {s:'Report assembly',v:['Fenergo'],f:'Report builder'},
+      {s:'Review & sign-off',v:null,f:'Approval workflow'},
+      {s:'Submission to authorities',v:null,f:'Export & submit'},
+      {s:'Archive & retention',v:null,f:'Immutable archive'},
+    ],
+    forestRole:'Captures every action with timestamp, user, and context. Regulatory reporting becomes a data export, not a data project.',
+  },
+  {
+    id:'crypto',icon:'₿',name:'Crypto Compliance',short:'MiCA, Travel Rule, Wallets',accent:'#f59e0b',rising:true,
+    metrics:{main:'MiCA live',sub:'90+ licensed CASPs'},
+    vendors:[
+      {n:'Chainalysis',c:'#3b82f6'},{n:'Elliptic',c:'#6366f1'},{n:'Notabene',c:'#f59e0b'},{n:'Nansen',c:'#10b981'},{n:'Dune',c:'#8b5cf6'}
+    ],
+    workflow:[
+      {s:'CASP registration (MiCA)',v:null,f:'Compliance checklist'},
+      {s:'Wallet screening & risk scoring',v:['Chainalysis','Elliptic'],f:'API integration'},
+      {s:'Travel Rule data exchange',v:['Notabene','Chainalysis'],f:'Sender/receiver workflow'},
+      {s:'On-chain transaction monitoring',v:['Elliptic','Nansen'],f:'Monitoring dashboard'},
+      {s:'Unhosted wallet due diligence',v:['Chainalysis'],f:'Risk assessment gate'},
+      {s:'Stablecoin reserve reporting',v:null,f:'Report builder'},
+      {s:'DeFi exposure tracking',v:['Nansen','Dune'],f:'Risk dashboard'},
+      {s:'NCA regulatory filing',v:null,f:'Submission workflow'},
+    ],
+    forestRole:'Orchestrates the full crypto compliance stack: wallet screening APIs, Travel Rule data exchange between VASPs, on-chain monitoring alerts, and audit trails satisfying MiCA requirements across EU jurisdictions.',
+  },
+  {
+    id:'einvoice',icon:'🧾',name:'Facture Électronique',short:'E-invoicing ops & compliance',accent:'#3b82f6',rising:true,
+    metrics:{main:'Sept. 2026',sub:'All French businesses'},
+    vendors:[
+      {n:'Pennylane',c:'#3b82f6'},{n:'Chorus Pro',c:'#6366f1'},{n:'Cegid',c:'#8b5cf6'},{n:'Sage',c:'#10b981'},{n:'Libeo',c:'#06b6d4'}
+    ],
+    workflow:[
+      {s:'Supplier/client onboarding (SIREN, PDP registration check)',v:['Chorus Pro','Cegid'],f:'Onboarding workflow'},
+      {s:'Incoming invoice validation & triage',v:['Pennylane','Sage'],f:'Validation rules'},
+      {s:'Discrepancy flagging (amount, VAT, format)',v:null,f:'Alert trigger'},
+      {s:'Investigation & supplier outreach',v:null,f:'Case management'},
+      {s:'Rejection handling & resubmission',v:['Libeo','Pennylane'],f:'Smart Actions'},
+      {s:'Payment matching & reconciliation',v:['Pennylane','Sage'],f:'Data sync'},
+      {s:'Exception escalation & approval',v:null,f:'Approval workflow'},
+      {s:'Compliance audit trail & reporting',v:null,f:'Immutable archive'},
+    ],
+    forestRole:'The ops workspace where teams onboard suppliers for e-invoicing, validate & triage incoming invoices, investigate discrepancies, manage rejections, and maintain the compliance audit trail — all without leaving Forest.',
+  },
+  {
+    id:'esg',icon:'🌱',name:'RSE & Carbone',short:'Reporting CSRD',accent:'#10b981',rising:true,
+    metrics:{main:'CSRD obligatoire',sub:'Scope 1-3'},
+    vendors:[
+      {n:'Persefoni',c:'#10b981'},{n:'Greenly',c:'#22c55e'},{n:'Plan A',c:'#059669'},{n:'GreenFi',c:'#34d399'}
+    ],
+    workflow:[
+      {s:'Collecte données ESG',v:['Persefoni','Greenly'],f:'Data connectors'},
+      {s:'Classification Scope (1/2/3)',v:null,f:'Classification engine'},
+      {s:'Double matérialité',v:['Plan A'],f:'Assessment workflow'},
+      {s:'Objectifs science-based',v:null,f:'Goal tracking'},
+      {s:'Vérification tierce partie',v:null,f:'Approval workflow'},
+      {s:'Génération rapport CSRD (ESRS)',v:['Persefoni','GreenFi'],f:'Report builder'},
+      {s:'Publication & dépôt',v:null,f:'Publication workflow'},
+    ],
+    forestRole:'Connecte les sources de données ESG, orchestre le workflow de reporting CSRD multi-étapes, applique les chaînes de validation, et maintient la piste d\'audit pour les déclarations de durabilité vérifiées.',
+  },
+  {
+    id:'embedded',icon:'🔗',name:'Embedded Finance',short:'BaaS & Partner Ops',accent:'#06b6d4',rising:true,
+    metrics:{main:'$580B by 2030',sub:'41% CAGR lending'},
+    vendors:[
+      {n:'Swan',c:'#06b6d4'},{n:'Treezor',c:'#3b82f6'},{n:'Solarisbank',c:'#6366f1'},{n:'Galileo',c:'#8b5cf6'},{n:'Marqeta',c:'#10b981'}
+    ],
+    workflow:[
+      {s:'Partner onboarding',v:['Swan','Treezor'],f:'Onboarding workflow'},
+      {s:'Compliance delegation matrix',v:null,f:'Permission matrix'},
+      {s:'KYC passthrough',v:['Alloy','Sumsub'],f:'API orchestration'},
+      {s:'Transaction monitoring',v:['ComplyAdvantage'],f:'Dashboard views'},
+      {s:'Risk oversight (sponsor bank)',v:null,f:'Risk scoring'},
+      {s:'Revenue reconciliation',v:['Stripe','Adyen'],f:'Financial views'},
+      {s:'Consolidated reporting',v:null,f:'Report aggregation'},
+    ],
+    forestRole:'Gives sponsor banks & BaaS platforms operational control over partner compliance, distributed ecosystem management, and consolidated regulatory oversight.',
+  },
+];
+
+// ─── GEOMETRY ───
+const CX=360,CY=360;
+const SPOKE_R=255;
+const VENDOR_R=60;
+const HUB_SIZE=720;
+
+function spokePos(index,total){
+  const angle=(2*Math.PI*index/total)-(Math.PI/2);
+  return{x:CX+SPOKE_R*Math.cos(angle),y:CY+SPOKE_R*Math.sin(angle)};
+}
+
+function vendorPos(px,py,vIndex,vTotal){
+  const parentAngle=Math.atan2(py-CY,px-CX);
+  const spread=Math.PI*0.5;
+  const startAngle=parentAngle-spread/2;
+  const angle=vTotal===1?parentAngle:startAngle+(spread*vIndex/(vTotal-1));
+  return{x:px+VENDOR_R*Math.cos(angle),y:py+VENDOR_R*Math.sin(angle)};
+}
+
+// ─── NAV ───
+function Nav(){
+  return(
+    <nav className="nav">
+      <div className="container" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <div style={{display:'flex',alignItems:'center',gap:10}}>
+          <div style={{width:22,height:22,background:'#228b22',borderRadius:5,display:'flex',alignItems:'center',justifyContent:'center'}}>
+            <span style={{color:'white',fontWeight:900,fontSize:11}}>F</span>
+          </div>
+          <span style={{fontWeight:700,fontSize:13,color:'#e2e8f0'}}>build.forest</span>
+          <span style={{color:'#1e293b',margin:'0 2px'}}>|</span>
+          <span style={{color:'#475569',fontSize:11,fontWeight:500}}>Fintech Operations Framework</span>
+        </div>
+        <div style={{display:'flex',gap:6,alignItems:'center'}}>
+          <a href="#framework" style={{color:'#64748b',fontSize:11,fontWeight:500,textDecoration:'none',padding:'4px 10px'}}>Framework</a>
+          <a href="#domains" style={{color:'#64748b',fontSize:11,fontWeight:500,textDecoration:'none',padding:'4px 10px'}}>Domains</a>
+          <a href="#deep-dives" style={{color:'#64748b',fontSize:11,fontWeight:500,textDecoration:'none',padding:'4px 10px'}}>Deep Dives</a>
+          <a href="#pillars" style={{color:'#64748b',fontSize:11,fontWeight:500,textDecoration:'none',padding:'4px 10px'}}>Pillars</a>
+          <button className="tag tag-green" style={{cursor:'pointer',border:'1px solid rgba(34,139,34,.3)',padding:'4px 12px',background:'#228b22',color:'white',fontSize:10,borderRadius:5}}>Get a Demo</button>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+// ─── HUB-SPOKE FRAMEWORK (side-by-side: title left, diagram right) ───
+function Framework({activeDomain,setActiveDomain}){
+  const positions=useMemo(()=>DOMAINS.map((_,i)=>spokePos(i,DOMAINS.length)),[]);
+
+  return(
+    <section id="framework" style={{paddingTop:56,minHeight:'100vh',display:'flex',alignItems:'center'}}>
+      <div className="container">
+        <div className="fw-layout" style={{display:'flex',alignItems:'center',gap:32}}>
+
+          {/* LEFT: title + description */}
+          <div className="fw-left" style={{minWidth:260,maxWidth:300,flexShrink:0}}>
+            <div className="tag tag-green" style={{marginBottom:12}}>
+              <span style={{width:4,height:4,borderRadius:'50%',background:'#32cd32',display:'inline-block',animation:'pulse-dot 2s infinite'}}/>
+              Framework
+            </div>
+            <h1 style={{fontSize:24,fontWeight:800,letterSpacing:'-.03em',lineHeight:1.15,marginBottom:10,color:'#e2e8f0'}}>
+              The Fintech<br/>Operations<br/>Framework
+            </h1>
+            <p style={{fontSize:12,color:'#64748b',lineHeight:1.6,marginBottom:16}}>
+              One operator connected to 10 domains, 50+ best-in-breed vendors, orchestrating data, permissions, workflows & AI agents.
+            </p>
+            <div style={{fontSize:10,color:'#475569',marginBottom:14}}>Click any domain to explore.</div>
+
+            {/* Quick legend */}
+            <div style={{display:'flex',flexDirection:'column',gap:5}}>
+              <div style={{display:'flex',alignItems:'center',gap:6}}>
+                <span style={{fontSize:12}}>👤</span>
+                <span style={{fontSize:10,color:'#64748b'}}>Ops operator on Forest Admin</span>
+              </div>
+              <div style={{display:'flex',alignItems:'center',gap:6}}>
+                <div style={{width:10,height:10,borderRadius:50,border:'1px solid rgba(255,255,255,.15)',background:'rgba(255,255,255,.03)'}}/>
+                <span style={{fontSize:10,color:'#64748b'}}>Operational domain</span>
+              </div>
+              <div style={{display:'flex',alignItems:'center',gap:6}}>
+                <span className="vchip" style={{fontSize:7,padding:'1px 4px'}}><span className="vdot" style={{background:'#3b82f6',width:3,height:3}}/> Vendor</span>
+                <span style={{fontSize:10,color:'#64748b'}}>Best-in-breed vendor</span>
+              </div>
+              <div style={{display:'flex',alignItems:'center',gap:6}}>
+                <span className="tag tag-amber" style={{fontSize:6,padding:'1px 4px'}}>Rising</span>
+                <span style={{fontSize:10,color:'#64748b'}}>Emerging domain</span>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT: hub-spoke diagram */}
+          <div style={{flex:1,display:'flex',justifyContent:'center',overflow:'visible'}}>
+            <div className="hub-container">
+              <svg className="spoke-svg" viewBox={`0 0 ${HUB_SIZE} ${HUB_SIZE}`}>
+                {/* Outer orbit ring */}
+                <circle cx={CX} cy={CY} r={SPOKE_R} fill="none" stroke="rgba(255,255,255,.04)" strokeWidth="1" strokeDasharray="4 8" style={{animation:'orbit-pulse 4s infinite'}}/>
+                {/* Inner glow ring */}
+                <circle cx={CX} cy={CY} r={60} fill="none" stroke="rgba(34,139,34,.08)" strokeWidth="1"/>
+                {/* Spokes */}
+                {positions.map((pos,i)=>(
+                  <line key={i}
+                    x1={CX} y1={CY} x2={pos.x} y2={pos.y}
+                    className={`spoke-line ${activeDomain===i?'active':''}`}
+                    stroke={DOMAINS[i].accent}
+                  />
+                ))}
+              </svg>
+
+              {/* Center hub: OPERATOR persona */}
+              <div className="hub-center">
+                <div style={{
+                  width:100,height:100,borderRadius:22,
+                  background:'linear-gradient(135deg,rgba(34,139,34,.15),rgba(34,139,34,.05))',
+                  border:'1.5px solid rgba(34,139,34,.3)',
+                  display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',
+                  boxShadow:'0 0 50px rgba(34,139,34,.1),inset 0 0 20px rgba(34,139,34,.03)',
+                  gap:2,
+                }}>
+                  <span style={{fontSize:26,lineHeight:1}}>👤</span>
+                  <span style={{fontSize:8,fontWeight:800,color:'#e2e8f0',letterSpacing:'.05em'}}>Operator</span>
+                  <div style={{display:'flex',gap:3,marginTop:1}}>
+                    <span style={{fontSize:6,padding:'1px 4px',borderRadius:3,background:'rgba(34,139,34,.15)',color:'#32cd32',fontWeight:700}}>Workflows</span>
+                    <span style={{fontSize:6,padding:'1px 4px',borderRadius:3,background:'rgba(34,139,34,.15)',color:'#32cd32',fontWeight:700}}>Workspace</span>
+                  </div>
+                  <div style={{display:'flex',gap:3}}>
+                    <span style={{fontSize:6,padding:'1px 4px',borderRadius:3,background:'rgba(34,139,34,.15)',color:'#32cd32',fontWeight:700}}>Actions</span>
+                    <span style={{fontSize:6,padding:'1px 4px',borderRadius:3,background:'rgba(34,139,34,.15)',color:'#32cd32',fontWeight:700}}>AI Agents</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Domain nodes + vendor satellites */}
+              {DOMAINS.map((d,i)=>{
+                const pos=positions[i];
+                const isActive=activeDomain===i;
+                return(
+                  <React.Fragment key={d.id}>
+                    {/* Domain node */}
+                    <div
+                      className={`spoke-node ${isActive?'active':''}`}
+                      style={{left:pos.x,top:pos.y}}
+                      onClick={()=>setActiveDomain(isActive?null:i)}
+                    >
+                      <div style={{
+                        padding:'6px 10px',borderRadius:8,
+                        background:isActive?d.accent+'18':'rgba(12,12,18,.9)',
+                        border:`1px solid ${isActive?d.accent+'55':'rgba(255,255,255,.06)'}`,
+                        backdropFilter:'blur(8px)',
+                        textAlign:'center',minWidth:78,
+                        boxShadow:isActive?`0 0 20px ${d.accent}22`:'none',
+                      }}>
+                        <div style={{fontSize:13,marginBottom:1}}>{d.icon}</div>
+                        <div style={{fontSize:9,fontWeight:700,color:isActive?d.accent:'#c8d0dc',whiteSpace:'nowrap'}}>{d.name}</div>
+                        {d.rising&&<div style={{marginTop:2}}><span className="tag tag-amber" style={{fontSize:6,padding:'1px 4px'}}>Rising</span></div>}
+                      </div>
+                    </div>
+
+                    {/* Vendor satellites: ALWAYS visible, brighter on active */}
+                    {d.vendors.slice(0,3).map((v,vi)=>{
+                      const vp=vendorPos(pos.x,pos.y,vi,Math.min(d.vendors.length,3));
+                      return(
+                        <div key={`${d.id}-${vi}`} className="vendor-sat"
+                          style={{
+                            left:vp.x,top:vp.y,
+                            opacity:isActive?1:0.4,
+                            transform:isActive?'translate(-50%,-50%) scale(1)':'translate(-50%,-50%) scale(.85)',
+                          }}
+                        >
+                          <span className="vchip" style={{
+                            fontSize:8,padding:'2px 5px',
+                            borderColor:isActive?v.c+'44':v.c+'18',
+                            background:isActive?'rgba(12,12,18,.95)':'rgba(12,12,18,.7)',
+                          }}>
+                            <span className="vdot" style={{background:v.c,width:4,height:4}}/>
+                            {v.n}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ─── DOMAIN DETAIL PANEL (shown below framework when a domain is clicked) ───
+function DomainDetail({domain}){
+  const[expandedStep,setExpandedStep]=useState(null);
+  useEffect(()=>{setExpandedStep(null)},[domain]);
+  if(!domain)return null;
+  const d=domain;
+
+  return(
+    <div style={{animation:'fadeIn .3s ease-out',paddingBottom:32}}>
+      <div className="container">
+        <div className="detail-panel">
+          <div style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',marginBottom:14,flexWrap:'wrap',gap:10}}>
+            <div>
+              <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:4}}>
+                <span style={{fontSize:16}}>{d.icon}</span>
+                <span style={{fontSize:15,fontWeight:800,color:'#e2e8f0'}}>{d.name}</span>
+                {d.rising&&<span className="tag tag-amber">Rising</span>}
+              </div>
+              <p style={{fontSize:11,color:'#64748b',maxWidth:400,margin:0}}>{d.short}</p>
+            </div>
+            <div style={{textAlign:'right'}}>
+              <div style={{fontSize:16,fontWeight:800,color:d.accent}}>{d.metrics.main}</div>
+              <div style={{fontSize:9,color:'#64748b'}}>{d.metrics.sub}</div>
+            </div>
+          </div>
+
+          <div style={{display:'grid',gridTemplateColumns:'1fr 240px',gap:16}}>
+            <div>
+              <div style={{fontSize:9,fontWeight:700,color:'#475569',letterSpacing:'.12em',textTransform:'uppercase',marginBottom:8}}>Workflow</div>
+              <div style={{display:'flex',flexDirection:'column',gap:3}}>
+                {d.workflow.map((w,i)=>(
+                  <div key={i}>
+                    <div
+                      className={`wf-mini ${expandedStep===i?'expanded':''}`}
+                      style={{'--accent':d.accent+'44'}}
+                      onClick={()=>setExpandedStep(expandedStep===i?null:i)}
+                    >
+                      <div className="wf-num-s" style={{background:d.accent+'18',color:d.accent}}>{i+1}</div>
+                      <span style={{fontWeight:600,flex:1,fontSize:11,color:expandedStep===i?'#e2e8f0':'#8892a4'}}>{w.s}</span>
+                      <span className="mono" style={{fontSize:8,color:d.accent,opacity:.6}}>{w.f}</span>
+                    </div>
+                    {expandedStep===i&&w.v&&(
+                      <div style={{padding:'5px 0 5px 28px',display:'flex',gap:4,flexWrap:'wrap',animation:'fadeIn .2s'}}>
+                        {w.v.map((vn,vi)=>{
+                          const vObj=d.vendors.find(x=>x.n===vn);
+                          return<span key={vi} className="vchip"><span className="vdot" style={{background:vObj?vObj.c:'#475569'}}/>{vn}</span>;
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div style={{display:'flex',flexDirection:'column',gap:8}}>
+              <div style={{padding:10,background:'rgba(255,255,255,.02)',borderRadius:8,border:'1px solid rgba(255,255,255,.04)'}}>
+                <div style={{fontSize:9,fontWeight:700,color:'#475569',letterSpacing:'.12em',textTransform:'uppercase',marginBottom:6}}>Vendors</div>
+                <div style={{display:'flex',flexDirection:'column',gap:4}}>
+                  {d.vendors.map((v,i)=>(
+                    <div key={i} style={{display:'flex',alignItems:'center',gap:5}}>
+                      <span className="vdot" style={{background:v.c,width:5,height:5,borderRadius:'50%',flexShrink:0}}/>
+                      <span style={{fontSize:10,fontWeight:600,color:'#c8d0dc'}}>{v.n}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="forest-role">
+                <div style={{display:'flex',alignItems:'center',gap:5,marginBottom:4}}>
+                  <div style={{width:14,height:14,background:'#228b22',borderRadius:3,display:'flex',alignItems:'center',justifyContent:'center'}}>
+                    <span style={{color:'white',fontWeight:900,fontSize:7}}>F</span>
+                  </div>
+                  <span style={{fontSize:8,fontWeight:700,color:'#228b22',letterSpacing:'.1em',textTransform:'uppercase'}}>Forest's Role</span>
+                </div>
+                <span style={{fontSize:10}}>{d.forestRole}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── ALL DOMAINS GRID (compact overview) ───
+function DomainsGrid({onDomainClick}){
+  return(
+    <section id="domains" className="sect">
+      <div className="container">
+        <div style={{marginBottom:16}}>
+          <div className="tag tag-green" style={{marginBottom:8}}>All Domains</div>
+          <h2 style={{fontSize:'clamp(1.3rem,3vw,1.7rem)',fontWeight:800,letterSpacing:'-.02em',lineHeight:1.1}}>
+            Ten operational domains. <span style={{color:'#32cd32'}}>One platform.</span>
+          </h2>
+        </div>
+
+        <div style={{display:'grid',gridTemplateColumns:'repeat(5,1fr)',gap:8}}>
+          {DOMAINS.map((d,i)=>(
+            <div key={d.id} className="ccard" style={{padding:12,cursor:'pointer',position:'relative'}}
+              onClick={()=>onDomainClick(d.id)}
+            >
+              {d.rising&&<div style={{position:'absolute',top:6,right:6}}><span className="tag tag-amber" style={{fontSize:6,padding:'1px 4px'}}>Rising</span></div>}
+              <div style={{display:'flex',alignItems:'center',gap:5,marginBottom:5}}>
+                <span style={{fontSize:13}}>{d.icon}</span>
+                <span style={{fontSize:10,fontWeight:700,color:'#e2e8f0'}}>{d.name}</span>
+              </div>
+              <p style={{fontSize:9,color:'#64748b',margin:'0 0 6px 0'}}>{d.short}</p>
+              <div style={{marginBottom:6}}>
+                <div style={{fontSize:12,fontWeight:800,color:d.accent}}>{d.metrics.main}</div>
+                <div style={{fontSize:8,color:'#475569'}}>{d.metrics.sub}</div>
+              </div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:2}}>
+                {d.vendors.slice(0,3).map((v,vi)=>(
+                  <span key={vi} className="vchip" style={{fontSize:8,padding:'1px 5px'}}>
+                    <span className="vdot" style={{background:v.c,width:3,height:3}}/>
+                    {v.n}
+                  </span>
+                ))}
+                {d.vendors.length>3&&<span className="vchip" style={{fontSize:8,padding:'1px 5px',color:'#475569'}}>+{d.vendors.length-3}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ─── DEEP-DIVE SECTIONS (full per-domain breakdown) ───
+function DeepDiveSection({d,index}){
+  const[expandedStep,setExpandedStep]=useState(null);
+
+  return(
+    <div className="deep-dive" id={`dive-${d.id}`}>
+      <div className="container">
+        <div style={{display:'grid',gridTemplateColumns:'1fr 280px',gap:24}}>
+          {/* Main column */}
+          <div>
+            {/* Header */}
+            <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:4}}>
+              <span style={{fontSize:20}}>{d.icon}</span>
+              <div>
+                <div style={{display:'flex',alignItems:'center',gap:8}}>
+                  <span style={{fontSize:16,fontWeight:800,color:'#e2e8f0'}}>{d.name}</span>
+                  {d.rising&&<span className="tag tag-amber">Rising</span>}
+                </div>
+                <span style={{fontSize:11,color:'#64748b'}}>{d.short}</span>
+              </div>
+              <div style={{marginLeft:'auto',textAlign:'right'}}>
+                <div style={{fontSize:18,fontWeight:800,color:d.accent}}>{d.metrics.main}</div>
+                <div style={{fontSize:9,color:'#64748b'}}>{d.metrics.sub}</div>
+              </div>
+            </div>
+
+            {/* Workflow steps */}
+            <div style={{marginTop:16}}>
+              <div style={{fontSize:9,fontWeight:700,color:'#475569',letterSpacing:'.12em',textTransform:'uppercase',marginBottom:10}}>Operational Workflow</div>
+              <div style={{display:'flex',flexDirection:'column',gap:3}}>
+                {d.workflow.map((w,i)=>(
+                  <div key={i}>
+                    <div
+                      className={`wf-mini ${expandedStep===i?'expanded':''}`}
+                      style={{'--accent':d.accent+'44'}}
+                      onClick={()=>setExpandedStep(expandedStep===i?null:i)}
+                    >
+                      <div className="wf-num-s" style={{background:d.accent+'18',color:d.accent}}>{i+1}</div>
+                      <span style={{fontWeight:600,flex:1,fontSize:11,color:expandedStep===i?'#e2e8f0':'#8892a4'}}>{w.s}</span>
+                      <span className="mono" style={{fontSize:8,color:d.accent,opacity:.6}}>{w.f}</span>
+                      <span style={{fontSize:10,color:'#334155',transition:'transform .15s',transform:expandedStep===i?'rotate(90deg)':'rotate(0)'}}>›</span>
+                    </div>
+                    {expandedStep===i&&(
+                      <div style={{padding:'8px 0 8px 28px',animation:'fadeIn .2s'}}>
+                        {w.v?(
+                          <div style={{display:'flex',gap:4,flexWrap:'wrap',marginBottom:4}}>
+                            {w.v.map((vn,vi)=>{
+                              const vObj=d.vendors.find(x=>x.n===vn);
+                              return<span key={vi} className="vchip"><span className="vdot" style={{background:vObj?vObj.c:'#475569'}}/>{vn}</span>;
+                            })}
+                          </div>
+                        ):(
+                          <span style={{fontSize:10,color:'#475569',fontStyle:'italic'}}>Internal Forest Admin capability</span>
+                        )}
+                        <div style={{fontSize:10,color:'#64748b',marginTop:2}}>
+                          <span style={{color:d.accent,fontWeight:600}}>Forest: </span>{w.f}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Sidebar */}
+          <div style={{display:'flex',flexDirection:'column',gap:10}}>
+            {/* Vendor ecosystem */}
+            <div style={{padding:14,background:'rgba(255,255,255,.02)',borderRadius:10,border:'1px solid rgba(255,255,255,.04)'}}>
+              <div style={{fontSize:9,fontWeight:700,color:'#475569',letterSpacing:'.12em',textTransform:'uppercase',marginBottom:10}}>Vendor Ecosystem</div>
+              <div style={{display:'flex',flexDirection:'column',gap:6}}>
+                {d.vendors.map((v,i)=>(
+                  <div key={i} style={{display:'flex',alignItems:'center',gap:6}}>
+                    <span style={{width:6,height:6,borderRadius:'50%',background:v.c,flexShrink:0}}/>
+                    <span style={{fontSize:11,fontWeight:600,color:'#c8d0dc'}}>{v.n}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Forest role */}
+            <div className="forest-role">
+              <div style={{display:'flex',alignItems:'center',gap:5,marginBottom:6}}>
+                <div style={{width:16,height:16,background:'#228b22',borderRadius:4,display:'flex',alignItems:'center',justifyContent:'center'}}>
+                  <span style={{color:'white',fontWeight:900,fontSize:8}}>F</span>
+                </div>
+                <span style={{fontSize:9,fontWeight:700,color:'#228b22',letterSpacing:'.1em',textTransform:'uppercase'}}>Forest Admin's Role</span>
+              </div>
+              <span style={{fontSize:11,lineHeight:1.6}}>{d.forestRole}</span>
+            </div>
+
+            {/* Workflow count */}
+            <div style={{padding:10,background:'rgba(255,255,255,.02)',borderRadius:8,border:'1px solid rgba(255,255,255,.04)',textAlign:'center'}}>
+              <div style={{fontSize:20,fontWeight:800,color:d.accent}}>{d.workflow.length}</div>
+              <div style={{fontSize:9,color:'#475569',fontWeight:600}}>workflow steps</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DeepDives(){
+  return(
+    <section id="deep-dives" className="sect" style={{paddingBottom:0}}>
+      <div className="container" style={{marginBottom:24}}>
+        <div className="tag tag-green" style={{marginBottom:8}}>Deep Dives</div>
+        <h2 style={{fontSize:'clamp(1.3rem,3vw,1.7rem)',fontWeight:800,letterSpacing:'-.02em',lineHeight:1.1}}>
+          Every domain, <span style={{color:'#32cd32'}}>every workflow.</span>
+        </h2>
+        <p style={{fontSize:12,color:'#64748b',marginTop:6}}>Explore the vendor ecosystem and operational workflows powering each domain.</p>
+      </div>
+      {DOMAINS.map((d,i)=>(
+        <DeepDiveSection key={d.id} d={d} index={i}/>
+      ))}
+    </section>
+  );
+}
+
+// ─── FOUR PILLARS ───
+function Pillars(){
+  const pillars=[
+    {icon:'🗄',name:'Data',accent:'#0ea5e9',desc:'Direct DB access (PostgreSQL, MongoDB, DynamoDB). API integration with 50+ vendors. Zero data storage — Forest never holds customer data. MCP Server for AI agent access.'},
+    {icon:'🔒',name:'Permissions',accent:'#8b5cf6',desc:'Field-level RBAC. SSO/SCIM (Okta, Azure AD). Immutable audit trail on every action. Multi-market permission sets per jurisdiction.'},
+    {icon:'⚙',name:'Workflows',accent:'#228b22',desc:'Visual BPMN builder. Binary decision paths. External API calls mid-flow. Human-in-the-loop approval chains. Multi-market rule sets.'},
+    {icon:'🤖',name:'AI Agents',accent:'#f59e0b',desc:'Pre-screening agents. Decision suggestions from workflow history. Explainable AI for audit. MCP integration for secure data access.'},
+  ];
+
+  return(
+    <section id="pillars" className="sect">
+      <div className="container">
+        <div style={{marginBottom:16}}>
+          <div className="tag tag-green" style={{marginBottom:8}}>Four Pillars</div>
+          <h2 style={{fontSize:'clamp(1.3rem,3vw,1.7rem)',fontWeight:800,letterSpacing:'-.02em',lineHeight:1.1}}>
+            What Forest Admin <span style={{color:'#32cd32'}}>provides.</span>
+          </h2>
+        </div>
+
+        <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:10}}>
+          {pillars.map((p,i)=>(
+            <div key={i} className="ccard" style={{padding:14,borderTop:`2px solid ${p.accent}22`}}>
+              <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:6}}>
+                <span style={{fontSize:14}}>{p.icon}</span>
+                <span style={{fontSize:12,fontWeight:700,color:p.accent}}>{p.name}</span>
+              </div>
+              <p style={{fontSize:11,margin:0,lineHeight:1.6,color:'#8892a4'}}>{p.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ─── VISION ───
+function Vision(){
+  const phases=[
+    {year:'Now',label:'Workflow Automation',desc:'Binary workflows enforce consistency. Humans decide, processes guarantee correctness.',color:'#228b22'},
+    {year:'2026',label:'AI-Assisted Ops',desc:'Agents pre-screen and suggest. Humans remain in the loop. 3x capacity without hiring.',color:'#32cd32'},
+    {year:'2027+',label:'Autonomous Compliance',desc:'Agents execute routine ops. Humans supervise and handle edge cases. Full auditability.',color:'#7fff00'},
+  ];
+
+  return(
+    <section className="sect">
+      <div className="container">
+        <div style={{marginBottom:16}}>
+          <div className="tag tag-green" style={{marginBottom:8}}>Roadmap</div>
+          <h2 style={{fontSize:'clamp(1.3rem,3vw,1.7rem)',fontWeight:800,letterSpacing:'-.02em',lineHeight:1.1}}>
+            From workflows to <span style={{color:'#32cd32'}}>autonomous operations.</span>
+          </h2>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}}>
+          {phases.map((p,i)=>(
+            <div key={i} className="ccard" style={{padding:14,borderLeft:`3px solid ${p.color}`}}>
+              <div style={{fontSize:10,fontWeight:700,color:p.color,marginBottom:2}}>{p.year}</div>
+              <div style={{fontSize:13,fontWeight:700,color:'#e2e8f0',marginBottom:4}}>{p.label}</div>
+              <p style={{fontSize:11,margin:0,color:'#8892a4'}}>{p.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ─── FOOTER ───
+function Footer(){
+  return(
+    <footer style={{padding:'24px 0',borderTop:'1px solid rgba(255,255,255,.03)'}}>
+      <div className="container" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+        <div style={{display:'flex',alignItems:'center',gap:6}}>
+          <div style={{width:16,height:16,background:'#228b22',borderRadius:4,display:'flex',alignItems:'center',justifyContent:'center'}}>
+            <span style={{color:'white',fontWeight:900,fontSize:8}}>F</span>
+          </div>
+          <span style={{color:'#334155',fontSize:10}}>Forest Admin — Operations platform for regulated companies</span>
+        </div>
+        <span style={{color:'#1e293b',fontSize:10}}>build.forest 2026</span>
+      </div>
+    </footer>
+  );
+}
+
+// ─── APP ───
+function App(){
+  const[activeDomain,setActiveDomain]=useState(null);
+
+  function scrollToDeepDive(domainId){
+    const el=document.getElementById(`dive-${domainId}`);
+    if(el)el.scrollIntoView({behavior:'smooth'});
+  }
+
+  return(
+    <>
+      <Nav/>
+      <div style={{paddingTop:50}}>
+        <Framework activeDomain={activeDomain} setActiveDomain={setActiveDomain}/>
+        <DomainDetail domain={activeDomain!==null?DOMAINS[activeDomain]:null}/>
+        <div className="divider"/>
+        <DomainsGrid onDomainClick={scrollToDeepDive}/>
+        <div className="divider"/>
+        <DeepDives/>
+        <div className="divider"/>
+        <Pillars/>
+        <div className="divider"/>
+        <Vision/>
+        <Footer/>
+      </div>
+    </>
+  );
+}
+
+ReactDOM.render(<App/>,document.getElementById('root'));
+</script>
+</body>
+</html>
